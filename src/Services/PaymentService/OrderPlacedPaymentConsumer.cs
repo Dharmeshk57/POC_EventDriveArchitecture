@@ -1,11 +1,18 @@
-﻿using Contracts;
+using Contracts.Events;
 using MassTransit;
 
-public class OrderPlacedPaymentConsumer : IConsumer<Contracts.Events.OrderPlaced>
+public class OrderPlacedPaymentConsumer : IConsumer<OrderPlaced>
 {
-    public Task Consume(ConsumeContext<Contracts.Events.OrderPlaced> context)
+    private readonly ILogger<OrderPlacedPaymentConsumer> _logger;
+
+    public OrderPlacedPaymentConsumer(ILogger<OrderPlacedPaymentConsumer> logger)
     {
-        Console.WriteLine($"[Payment] Order {context.Message.OrderId}");
+        _logger = logger;
+    }
+
+    public Task Consume(ConsumeContext<OrderPlaced> context)
+    {
+        _logger.LogInformation("[Payment] Processing order {OrderId}", context.Message.OrderId);
         return Task.CompletedTask;
     }
 }

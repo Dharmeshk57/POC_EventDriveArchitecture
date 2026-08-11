@@ -200,6 +200,33 @@ OR
 
 ---
 
+## 🔁 Retry & Dead-Letter Queue
+
+Each consuming service (InventoryService, PaymentService, EmailService) configures MassTransit's retry middleware on its RabbitMQ bus:
+
+```csharp
+cfg.UseMessageRetry(r => r.Intervals(
+    TimeSpan.FromSeconds(2),
+    TimeSpan.FromSeconds(5),
+    TimeSpan.FromSeconds(10)));
+```
+
+If a consumer throws, the message is redelivered up to 3 times with growing delays. If it still fails after the last retry, MassTransit's RabbitMQ transport automatically moves the message to a matching **`<queue>_error`** queue (e.g. `inventory-queue_error`) — this queue *is* the dead-letter queue, no extra broker config required.
+
+InventoryService also has an `OrderPlacedFaultConsumer` subscribed to `Fault<OrderPlaced>`, which MassTransit publishes whenever an order exhausts all retries. It logs the order id, product, and failure reason as an `Error`, so you can see DLQ events in the console instead of only in the RabbitMQ UI.
+
+### Trying it out
+
+1. Start all services and RabbitMQ as usual.
+2. POST an order with `productName` set to `FailTest` (case-insensitive) — `OrderPlacedInventoryConsumer` always throws for this value:
+   ```json
+   { "productName": "FailTest", "amount": 100 }
+   ```
+3. Watch the InventoryService console: you'll see the message processed 4 times total (1 initial attempt + 3 retries) with increasing delays, then an error log from `OrderPlacedFaultConsumer`.
+4. Open the RabbitMQ UI (`http://localhost:15672`) and check the `inventory-queue_error` queue — the faulted message is sitting there for inspection/replay.
+
+---
+
 ## 🔥 Key Concepts Demonstrated
 
 * Event-Driven Architecture (EDA)
@@ -208,6 +235,7 @@ OR
 * Event chaining (Order → Inventory → Email)
 * Multiple consumers for a single event
 * Business decision via events
+* Retry policies and dead-letter queues for fault tolerance
 
 ---
 
@@ -215,8 +243,8 @@ OR
 
 * Add database (SQL / Redis) for inventory
 * Implement Saga pattern for distributed transactions
-* Add retry & dead-letter queues
-* Add logging (Serilog)
+* Add delayed redelivery (second-level retry) via the RabbitMQ delayed-exchange plugin
+* Add structured logging with Serilog sinks
 * Deploy using Docker Compose
 
 ---
